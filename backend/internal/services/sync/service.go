@@ -25,15 +25,15 @@ const (
 )
 
 var sourceReadOnlyTables = [...]string{
-	"patch",
-	"patch_alias",
-	"patch_tag_relation",
-	"patch_tag",
-	"patch_company_relation",
-	"patch_company",
-	"patch_rating_stat",
-	"patch_resource",
-	"patch_resource_link",
+	"game",
+	"game_alias",
+	"game_tag_relation",
+	"game_tag",
+	"game_company_relation",
+	"game_company",
+	"game_rating_stat",
+	"game_resource",
+	"game_resource_link",
 }
 
 const sourceReadOnlyStatusSQL = `
@@ -373,14 +373,14 @@ func (s *Service) runStarted(ctx context.Context, run *model.SyncRun, lock *repo
 		afterID = sources[len(sources)-1].ID
 		page++
 		items := make([]syncSource, 0, len(sources))
-		patchIDs := make([]int, 0, len(sources))
+		gameIDs := make([]int, 0, len(sources))
 		for _, src := range sources {
 			clean := MapSourceGame(src, s.cfg.SyncDefaultContentPolicy)
 			if clean.UniqueID == "" || clean.Name == "" {
 				continue
 			}
 			items = append(items, syncSource{source: src, clean: clean})
-			patchIDs = append(patchIDs, src.ID)
+			gameIDs = append(gameIDs, src.ID)
 		}
 		if len(items) == 0 {
 			s.log.Debug().
@@ -392,7 +392,7 @@ func (s *Service) runStarted(ctx context.Context, run *model.SyncRun, lock *repo
 			continue
 		}
 
-		relations, err := s.querySourceRelations(ctx, patchIDs)
+		relations, err := s.querySourceRelations(ctx, gameIDs)
 		if err != nil {
 			return finish("failed", err)
 		}
@@ -431,7 +431,7 @@ func (s *Service) writeTargetBatch(ctx context.Context, lock *repository.SyncRun
 	}
 	games := make([]model.CleanGame, 0, len(items))
 	uniqueIDs := make([]string, 0, len(items))
-	patchIDs := make([]int, 0, len(items))
+	gameIDs := make([]int, 0, len(items))
 	aliases := make(map[string][]string, len(items))
 	tags := make(map[string][]model.TagData, len(items))
 	companies := make(map[string][]model.CompanyData, len(items))
@@ -444,7 +444,7 @@ func (s *Service) writeTargetBatch(ctx context.Context, lock *repository.SyncRun
 		uniqueID := clean.UniqueID
 		games = append(games, clean)
 		uniqueIDs = append(uniqueIDs, uniqueID)
-		patchIDs = append(patchIDs, src.ID)
+		gameIDs = append(gameIDs, src.ID)
 		aliases[uniqueID] = relations.aliases[src.ID]
 		tags[uniqueID] = relations.tags[src.ID]
 		companies[uniqueID] = relations.companies[src.ID]
@@ -503,7 +503,7 @@ func (s *Service) writeTargetBatch(ctx context.Context, lock *repository.SyncRun
 		return 0, 0, nil, err
 	}
 	if mode == ModeFull {
-		if err := txRepo.AddSeenSourcePatchIDs(ctx, runID, patchIDs); err != nil {
+		if err := txRepo.AddSeenSourcePatchIDs(ctx, runID, gameIDs); err != nil {
 			return 0, 0, nil, err
 		}
 	}
@@ -603,31 +603,31 @@ func (s *Service) querySourceGamePage(ctx context.Context, mode string, since *t
 	return items, rows.Err()
 }
 
-func (s *Service) querySourceRelations(ctx context.Context, patchIDs []int) (sourceRelations, error) {
+func (s *Service) querySourceRelations(ctx context.Context, gameIDs []int) (sourceRelations, error) {
 	relations := sourceRelations{
-		aliases:   make(map[int][]string, len(patchIDs)),
-		tags:      make(map[int][]model.TagData, len(patchIDs)),
-		companies: make(map[int][]model.CompanyData, len(patchIDs)),
-		ratings:   make(map[int]*model.RatingData, len(patchIDs)),
-		resources: make(map[int][]SourceResource, len(patchIDs)),
+		aliases:   make(map[int][]string, len(gameIDs)),
+		tags:      make(map[int][]model.TagData, len(gameIDs)),
+		companies: make(map[int][]model.CompanyData, len(gameIDs)),
+		ratings:   make(map[int]*model.RatingData, len(gameIDs)),
+		resources: make(map[int][]SourceResource, len(gameIDs)),
 	}
-	if len(patchIDs) == 0 {
+	if len(gameIDs) == 0 {
 		return relations, nil
 	}
 
-	rows, cancel, err := s.querySource(ctx, sourceAliasesByPatchIDsSQL, patchIDs)
+	rows, cancel, err := s.querySource(ctx, sourceAliasesByGameIDsSQL, gameIDs)
 	if err != nil {
 		return relations, err
 	}
 	for rows.Next() {
-		var patchID int
+		var gameID int
 		var value string
-		if err := rows.Scan(&patchID, &value); err != nil {
+		if err := rows.Scan(&gameID, &value); err != nil {
 			rows.Close()
 			cancel()
 			return relations, err
 		}
-		relations.aliases[patchID] = append(relations.aliases[patchID], value)
+		relations.aliases[gameID] = append(relations.aliases[gameID], value)
 	}
 	if err := rows.Err(); err != nil {
 		rows.Close()
@@ -637,19 +637,19 @@ func (s *Service) querySourceRelations(ctx context.Context, patchIDs []int) (sou
 	rows.Close()
 	cancel()
 
-	rows, cancel, err = s.querySource(ctx, sourceTagsByPatchIDsSQL, patchIDs)
+	rows, cancel, err = s.querySource(ctx, sourceTagsByGameIDsSQL, gameIDs)
 	if err != nil {
 		return relations, err
 	}
 	for rows.Next() {
-		var patchID int
+		var gameID int
 		var item model.TagData
-		if err := rows.Scan(&patchID, &item.Name, &item.Aliases, &item.Source); err != nil {
+		if err := rows.Scan(&gameID, &item.Name, &item.Aliases, &item.Source); err != nil {
 			rows.Close()
 			cancel()
 			return relations, err
 		}
-		relations.tags[patchID] = append(relations.tags[patchID], item)
+		relations.tags[gameID] = append(relations.tags[gameID], item)
 	}
 	if err := rows.Err(); err != nil {
 		rows.Close()
@@ -659,19 +659,19 @@ func (s *Service) querySourceRelations(ctx context.Context, patchIDs []int) (sou
 	rows.Close()
 	cancel()
 
-	rows, cancel, err = s.querySource(ctx, sourceCompaniesByPatchIDsSQL, patchIDs)
+	rows, cancel, err = s.querySource(ctx, sourceCompaniesByGameIDsSQL, gameIDs)
 	if err != nil {
 		return relations, err
 	}
 	for rows.Next() {
-		var patchID int
+		var gameID int
 		var item model.CompanyData
-		if err := rows.Scan(&patchID, &item.Name, &item.Aliases, &item.OfficialWebsites, &item.PrimaryLanguages, &item.ParentBrands); err != nil {
+		if err := rows.Scan(&gameID, &item.Name, &item.Aliases, &item.OfficialWebsites, &item.PrimaryLanguages, &item.ParentBrands); err != nil {
 			rows.Close()
 			cancel()
 			return relations, err
 		}
-		relations.companies[patchID] = append(relations.companies[patchID], item)
+		relations.companies[gameID] = append(relations.companies[gameID], item)
 	}
 	if err := rows.Err(); err != nil {
 		rows.Close()
@@ -681,18 +681,18 @@ func (s *Service) querySourceRelations(ctx context.Context, patchIDs []int) (sou
 	rows.Close()
 	cancel()
 
-	rows, cancel, err = s.querySource(ctx, sourceResourcesByPatchIDsSQL, patchIDs)
+	rows, cancel, err = s.querySource(ctx, sourceResourcesByGameIDsSQL, gameIDs)
 	if err != nil {
 		return relations, err
 	}
 	for rows.Next() {
 		var item SourceResource
-		if err := rows.Scan(&item.PatchID, &item.ResourceID, &item.Name, &item.Introduction, &item.Categories, &item.Section, &item.Sizes, &item.CreatedAt, &item.UpdatedAt); err != nil {
+		if err := rows.Scan(&item.GameID, &item.ResourceID, &item.Name, &item.Introduction, &item.Categories, &item.Section, &item.Sizes, &item.CreatedAt, &item.UpdatedAt); err != nil {
 			rows.Close()
 			cancel()
 			return relations, err
 		}
-		relations.resources[item.PatchID] = append(relations.resources[item.PatchID], item)
+		relations.resources[item.GameID] = append(relations.resources[item.GameID], item)
 	}
 	if err := rows.Err(); err != nil {
 		rows.Close()
@@ -702,21 +702,21 @@ func (s *Service) querySourceRelations(ctx context.Context, patchIDs []int) (sou
 	rows.Close()
 	cancel()
 
-	rows, cancel, err = s.querySource(ctx, sourceRatingsByPatchIDsSQL, patchIDs)
+	rows, cancel, err = s.querySource(ctx, sourceRatingsByGameIDsSQL, gameIDs)
 	if err != nil {
 		return relations, err
 	}
 	for rows.Next() {
-		var patchID int
+		var gameID int
 		var r model.RatingData
 		var o1, o2, o3, o4, o5, o6, o7, o8, o9, o10 int
-		if err := rows.Scan(&patchID, &r.AverageOverall, &r.Count, &r.RecStrongNo, &r.RecNo, &r.RecNeutral, &r.RecYes, &r.RecStrongYes, &o1, &o2, &o3, &o4, &o5, &o6, &o7, &o8, &o9, &o10); err != nil {
+		if err := rows.Scan(&gameID, &r.AverageOverall, &r.Count, &r.RecStrongNo, &r.RecNo, &r.RecNeutral, &r.RecYes, &r.RecStrongYes, &o1, &o2, &o3, &o4, &o5, &o6, &o7, &o8, &o9, &o10); err != nil {
 			rows.Close()
 			cancel()
 			return relations, err
 		}
 		r.Histogram = model.RatingHistogram{Score1: o1, Score2: o2, Score3: o3, Score4: o4, Score5: o5, Score6: o6, Score7: o7, Score8: o8, Score9: o9, Score10: o10}
-		relations.ratings[patchID] = &r
+		relations.ratings[gameID] = &r
 	}
 	if err := rows.Err(); err != nil {
 		rows.Close()

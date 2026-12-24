@@ -19,7 +19,7 @@ EXPLAIN (ANALYZE, BUFFERS, FORMAT TEXT)
 SELECT id, unique_id, name, coalesce(introduction, ''), coalesce(banner, ''), coalesce(released, 'unknown'),
        coalesce(content_limit, ''), coalesce(type, '{}'), coalesce(language, '{}'), coalesce(platform, '{}'),
        created, updated, resource_update_time
-FROM patch
+FROM game
 WHERE id > (:'source_last_id')::int
 ORDER BY id
 LIMIT (:'source_limit')::int;
@@ -27,16 +27,16 @@ LIMIT (:'source_limit')::int;
 \echo 'source-db incremental sync changed page query'
 EXPLAIN (ANALYZE, BUFFERS, FORMAT TEXT)
 WITH changed AS (
-  (SELECT id FROM patch WHERE updated >= (now() - (:'source_window')::interval) AND id > (:'source_last_id')::int ORDER BY id LIMIT (:'source_limit')::int)
+  (SELECT id FROM game WHERE updated >= (now() - (:'source_window')::interval) AND id > (:'source_last_id')::int ORDER BY id LIMIT (:'source_limit')::int)
   UNION
-  (SELECT id FROM patch WHERE resource_update_time >= (now() - (:'source_window')::interval) AND id > (:'source_last_id')::int ORDER BY id LIMIT (:'source_limit')::int)
+  (SELECT id FROM game WHERE resource_update_time >= (now() - (:'source_window')::interval) AND id > (:'source_last_id')::int ORDER BY id LIMIT (:'source_limit')::int)
 )
-SELECT p.id, p.unique_id, p.name, coalesce(p.introduction, ''), coalesce(p.banner, ''), coalesce(p.released, 'unknown'),
-       coalesce(p.content_limit, ''), coalesce(p.type, '{}'), coalesce(p.language, '{}'), coalesce(p.platform, '{}'),
-       p.created, p.updated, p.resource_update_time
-FROM patch p
-JOIN changed c ON c.id = p.id
-ORDER BY p.id
+SELECT g.id, g.unique_id, g.name, coalesce(g.introduction, ''), coalesce(g.banner, ''), coalesce(g.released, 'unknown'),
+       coalesce(g.content_limit, ''), coalesce(g.type, '{}'), coalesce(g.language, '{}'), coalesce(g.platform, '{}'),
+       g.created, g.updated, g.resource_update_time
+FROM game g
+JOIN changed c ON c.id = g.id
+ORDER BY g.id
 LIMIT (:'source_limit')::int;
 
 ROLLBACK;

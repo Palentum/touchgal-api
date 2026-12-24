@@ -7,7 +7,7 @@
 - 本项目是独立的开发者 API 与门户，不直接对外读取 TouchGal 主站 schema。
 - 同步层只从主库只读账号读取公开元数据，写入 clean DB 后再由 `/v1` 对外服务。
 - 禁止同步或返回主站用户、会话、评论、私信、举报、收藏、文件夹、资源下载链接、上传者 `user_id`、主库内部自增 id。
-- clean DB 可以保存 `source_patch_id` 供同步使用，但公开 API 永不返回它。
+- clean DB 可以保存 `source_patch_id`（即主站 `game.id`，列名沿用主站改名前的叫法）供同步使用，但公开 API 永不返回它。
 - API token 明文只在创建响应中返回一次；数据库只保存 `sha256(token + "." + API_TOKEN_PEPPER)`。
 - API token 删除/失效必须直接删除 `api_tokens` 记录；不要用 `revoked`/`disabled` 状态保留已失效 token。
 - 登录态只走 HttpOnly Cookie；前端不得把 session、API token 或验证码写入 `localStorage`。
@@ -101,7 +101,7 @@ Context7 查询的 `pgx/v5` 文档要点：
 - 来源读取集中在 `backend/internal/services/sync/source_queries.go`，必须按 keyset/page 或游标分批读取；incremental 条件避免重新引入 `updated >= ... OR resource_update_time >= ...` 这类可能退化的大扫描。
 - 字段清洗与默认值在 `mapper.go`。
 - clean DB upsert、关系替换、search_text 刷新与 full-sync unseen deletion 在 repository/service 层；批量写入使用短事务 batch commit。
-- full sync 通过 `sync_run_seen` staging 表记录当前 run 见过的 source patch，只有所有批次成功后才标记未见行 deleted；公开 API 默认只查 `deleted_at IS NULL` 且 SFW。
+- full sync 通过 `sync_run_seen` staging 表记录当前 run 见过的 source game，只有所有批次成功后才标记未见行 deleted；公开 API 默认只查 `deleted_at IS NULL` 且 SFW。
 
 - Sync run 必须先拿到 PostgreSQL advisory lock 再创建 `sync_runs`；锁冲突直接返回 `model.ErrSyncRunning`，不要额外创建 failed run 记录。Kubernetes CronJob 部署必须保留 `concurrencyPolicy: Forbid`，让数据库锁只作为跨入口兜底，而不是常态重叠控制。
 

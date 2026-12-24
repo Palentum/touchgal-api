@@ -196,7 +196,7 @@ func TestEnsureSourceReadOnlyRejectsWritableSourcePrivilege(t *testing.T) {
 	queryer := &readOnlyCheckQueryer{
 		rows: []readOnlyCheckRow{
 			{values: []any{"off", false, false, true}},
-			{values: []any{"patch", "patch", false, true, true, false}},
+			{values: []any{"game", "game", false, true, true, false}},
 		},
 	}
 
@@ -210,7 +210,7 @@ func TestEnsureSourceReadOnlyRejectsMaintainSourcePrivilege(t *testing.T) {
 	queryer := &readOnlyCheckQueryer{
 		rows: []readOnlyCheckRow{
 			{values: []any{"off", false, false, true}},
-			{values: []any{"patch", "patch", false, true, true, false}},
+			{values: []any{"game", "game", false, true, true, false}},
 		},
 	}
 
@@ -228,7 +228,7 @@ func TestEnsureSourceReadOnlyRejectsSourceSchemaCreatePrivilege(t *testing.T) {
 	queryer := &readOnlyCheckQueryer{
 		rows: []readOnlyCheckRow{
 			{values: []any{"off", false, false, false}},
-			{values: []any{"patch", "patch", false, true, false, true}},
+			{values: []any{"game", "game", false, true, false, true}},
 		},
 	}
 
@@ -410,7 +410,7 @@ func TestSourceGamesPageSQLUsesKeysetAndSplitIncrementalPredicates(t *testing.T)
 		"UNION",
 		"updated >= $1 AND id > $2",
 		"resource_update_time >= $1 AND id > $2",
-		"ORDER BY p.id",
+		"ORDER BY g.id",
 		"LIMIT $3",
 	} {
 		if !strings.Contains(incrementalSourceGamesPageSQL, want) {
@@ -421,8 +421,8 @@ func TestSourceGamesPageSQLUsesKeysetAndSplitIncrementalPredicates(t *testing.T)
 
 func TestSourceReadOnlyTablesIncludeResourceTables(t *testing.T) {
 	required := map[string]bool{
-		"patch_resource":      false,
-		"patch_resource_link": false,
+		"game_resource":      false,
+		"game_resource_link": false,
 	}
 	for _, table := range sourceReadOnlyTables {
 		if _, ok := required[table]; ok {
@@ -438,16 +438,16 @@ func TestSourceReadOnlyTablesIncludeResourceTables(t *testing.T) {
 
 func TestSourceResourcesSQLReadsOnlySafeMetadata(t *testing.T) {
 	for _, want := range []string{
-		"FROM patch_resource",
-		"patch_resource_link",
+		"FROM game_resource",
+		"game_resource_link",
 		"r.status = 0",
 		"btrim(l.size)",
 	} {
-		if !strings.Contains(sourceResourcesByPatchIDsSQL, want) {
-			t.Fatalf("source resource SQL missing %q in %s", want, sourceResourcesByPatchIDsSQL)
+		if !strings.Contains(sourceResourcesByGameIDsSQL, want) {
+			t.Fatalf("source resource SQL missing %q in %s", want, sourceResourcesByGameIDsSQL)
 		}
 	}
-	lowerSQL := strings.ToLower(sourceResourcesByPatchIDsSQL)
+	lowerSQL := strings.ToLower(sourceResourcesByGameIDsSQL)
 	for _, forbidden := range []string{
 		"user_id",
 		"content",
@@ -458,7 +458,27 @@ func TestSourceResourcesSQLReadsOnlySafeMetadata(t *testing.T) {
 		"storage",
 	} {
 		if strings.Contains(lowerSQL, forbidden) {
-			t.Fatalf("source resource SQL must not select or reference %q: %s", forbidden, sourceResourcesByPatchIDsSQL)
+			t.Fatalf("source resource SQL must not select or reference %q: %s", forbidden, sourceResourcesByGameIDsSQL)
+		}
+	}
+}
+
+// 主站迁移 0036 把 patch 系列表与 patch_id 列改名为 game；旧名只剩临时兼容视图，
+// 只读账号没有它们的授权，且会被后续迁移删除，因此同步不得再引用。
+func TestSourceSQLDoesNotReferenceLegacyPatchNames(t *testing.T) {
+	sources := map[string]string{
+		"full page":        fullSourceGamesPageSQL,
+		"incremental page": incrementalSourceGamesPageSQL,
+		"aliases":          sourceAliasesByGameIDsSQL,
+		"tags":             sourceTagsByGameIDsSQL,
+		"companies":        sourceCompaniesByGameIDsSQL,
+		"ratings":          sourceRatingsByGameIDsSQL,
+		"resources":        sourceResourcesByGameIDsSQL,
+		"read-only tables": strings.Join(sourceReadOnlyTables[:], " "),
+	}
+	for name, sql := range sources {
+		if strings.Contains(strings.ToLower(sql), "patch") {
+			t.Errorf("%s must use game table/column names, got %s", name, sql)
 		}
 	}
 }

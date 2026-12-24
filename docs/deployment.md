@@ -70,6 +70,8 @@ source DB 是 TouchGal 主站数据库。它只允许同步进程读取公开元
 要求：
 
 - `SOURCE_DATABASE_DSN` 使用只读账号。
+- 主站数据库必须已执行迁移 `0036_game_physical_names.sql`（`patch` 系列表改名为 `game`）。未执行时同步会在只读校验阶段报 `source table "game" is not visible`，不会创建 sync run。
+- 需要以下 9 张表的 `SELECT` 权限：`game`、`game_alias`、`game_tag_relation`、`game_tag`、`game_company_relation`、`game_company`、`game_rating_stat`、`game_resource`、`game_resource_link`。改名前已有的表授权会随表保留，不必重新授予；不需要授权主站的 `patch*` 兼容视图。
 - 禁止授予写权限、`CREATE`、`TEMPORARY`、DDL 权限或 PostgreSQL 17+ table `MAINTAIN` 权限。
 - 同步启动前会执行 source 只读校验；校验失败时不得绕过。
 - 只在独立 sync worker 的环境文件或 Kubernetes Secret 中保存 `SOURCE_DATABASE_DSN`。
@@ -227,7 +229,7 @@ docker compose -f deploy/docker-compose.yml run --rm \
 
 要求：
 
-- full sync 会记录本次看见的 source patch，并且只有所有批次成功后才把未见条目标记 deleted。
+- full sync 会记录本次看见的 source game，并且只有所有批次成功后才把未见条目标记 deleted。
 - full sync 应放在低峰窗口，source 账号必须只读。
 - 如果 full sync 失败，先修复失败原因再重跑；不要手工标记 deleted。
 

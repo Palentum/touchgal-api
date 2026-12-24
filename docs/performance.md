@@ -168,7 +168,7 @@ SOURCE_DATABASE_DSN='postgres://readonly_user:password@main-db-host:5432/touchga
 
 | 变量 | 默认值 | 说明 |
 | --- | --- | --- |
-| `source_last_id` | `0` | source `patch.id` keyset 起点。 |
+| `source_last_id` | `0` | source `game.id` keyset 起点。 |
 | `source_limit` | `1000` | 每页读取数量。 |
 | `source_window` | `1 day` | incremental changed page 的更新时间回看窗口。 |
 
@@ -184,7 +184,7 @@ make perf-explain-source
 
 脚本覆盖：
 
-1. `source-db full sync keyset page query`：按 `patch.id > source_last_id` 顺序读取 full sync page。
+1. `source-db full sync keyset page query`：按 `game.id > source_last_id` 顺序读取 full sync page。
 2. `source-db incremental sync changed page query`：分别按 `updated` 与 `resource_update_time` 查找变更 id，再回表读取 page。
 
 执行特性：

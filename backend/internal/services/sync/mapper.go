@@ -24,7 +24,7 @@ type SourceGame struct {
 }
 
 type SourceResource struct {
-	PatchID      int
+	GameID       int
 	ResourceID   int
 	Name         string
 	Introduction string

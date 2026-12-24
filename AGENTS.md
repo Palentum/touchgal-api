@@ -23,7 +23,7 @@ TouchGal main PostgreSQL (read-only)
 - Router: `backend/internal/httpserver/server.go` uses `chi`. Route groups are `/auth`, authenticated app/token/dashboard routes, `/admin`, and `/v1` token-authenticated public API routes.
 - Auth flow: email OTP -> server-side HttpOnly session cookie. Frontend must not store session/token secrets in `localStorage`.
 - API token flow: approved application -> token created with `tgal_live` prefix (active count capped by `MAX_ACTIVE_TOKENS_PER_USER`) -> SHA-256 hash with `API_TOKEN_PEPPER` stored -> plaintext returned once. `/v1` accepts bearer auth or `X-API-Token` and applies independent Redis counters for token, user, and application rate limits.
-- Sync flow: reads source `patch`, aliases, tag/company relations, and rating stats by keyset/page; writes clean tables (`games`, `game_aliases`, `tags`, `companies`, `game_rating_stats`) with short batch transactions. Full sync records seen source patch IDs in `sync_run_seen` and marks unseen rows deleted only after all batches succeed.
+- Sync flow: reads source `game`, aliases, tag/company relations, and rating stats by keyset/page; writes clean tables (`games`, `game_aliases`, `tags`, `companies`, `game_rating_stats`) with short batch transactions. Full sync records seen source game IDs in `sync_run_seen` and marks unseen rows deleted only after all batches succeed.
 - Frontend flow: Nuxt pages call the backend through `useApi()` with `credentials: 'include'`; Pinia auth state gates dashboard/admin pages via route middleware.
 
 ## Key Directories
