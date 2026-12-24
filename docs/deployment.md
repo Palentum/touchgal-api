@@ -71,6 +71,7 @@ source DB 是 TouchGal 主站数据库。它只允许同步进程读取公开元
 
 - `SOURCE_DATABASE_DSN` 使用只读账号。
 - 主站数据库必须已执行迁移 `0036_game_physical_names.sql`（`patch` 系列表改名为 `game`）。未执行时同步会在只读校验阶段报 `source table "game" is not visible`，不会创建 sync run。
+- `ENABLE_SYNC_WORKER=true` 时，API 进程启动也会执行同一校验；source DB 可连接但校验不通过，**整个 API 会拒绝启动**，而不只是同步失败。变更主站表名或只读授权前，先确认当前版本仍能通过校验。
 - 需要以下 9 张表的 `SELECT` 权限：`game`、`game_alias`、`game_tag_relation`、`game_tag`、`game_company_relation`、`game_company`、`game_rating_stat`、`game_resource`、`game_resource_link`。改名前已有的表授权会随表保留，不必重新授予；不需要授权主站的 `patch*` 兼容视图。
 - 禁止授予写权限、`CREATE`、`TEMPORARY`、DDL 权限或 PostgreSQL 17+ table `MAINTAIN` 权限。
 - 同步启动前会执行 source 只读校验；校验失败时不得绕过。
@@ -297,6 +298,13 @@ API 启动后会：
 - CronJob/timer 层也要避免重叠运行；不要依赖数据库锁作为常态调度器。
 - full sync 保持人工触发或低峰维护任务。
 
+### API 内置 scheduler
+
+小型部署可设置 `ENABLE_SYNC_WORKER=true`，由 API 进程按 `SYNC_INTERVAL_MINUTES` 与 `SYNC_FULL_INTERVAL_HOURS` 触发同步：
+
+- 间隔从进程启动时起算，重启会重新计时。
+- 已有同步在运行时，incremental 跳过本轮；full 每分钟重试，直到拿到锁或进程退出。只有 full 会标记主站已删除的条目，不能跳过。
+
 ## 15. 验证上线结果
 
 后端健康检查：
@@ -327,6 +335,7 @@ curl -fsS https://developer.example.com/api/v1/ready
 ## 16. 回滚与维护
 
 - 应用版本回滚：回滚镜像或二进制，再重启 API/前端；不要回滚 clean DB 数据文件。
+- 主站执行 `0036` 之后，读取旧 `patch*` 表名的版本无法通过 source 校验。回滚到这些版本前必须设置 `ENABLE_SYNC_WORKER=false`，否则 API 无法启动；回滚期间同步停止。
 - 迁移回滚：只在确认 Down migration 安全且没有新代码依赖新 schema 时执行；生产优先前滚修复。
 - token 泄露：删除对应 `api_tokens` 记录；服务会 bump Redis 共享撤销版本。
 - source DB 权限异常：停止 sync worker，修复只读账号权限后再恢复。
